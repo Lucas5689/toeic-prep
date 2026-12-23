@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多益普及 84+ / 多益 550+ 衝刺特訓系統</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-badge">TOEIC</span>
+        <div>
+          <h1>多益普及 84+ / 550+ 衝刺特訓</h1>
+          <p class="subtitle">專治「選項都認得，題幹看不懂」與 Part 5 五秒盲解</p>
+        </div>
+      </div>
+      <div class="header-controls">
+        <div class="countdown-pill" id="header-countdown">倒數 -- 天</div>
+        <button class="speed-toggle" id="speech-speed-btn" title="切換語音朗讀速度（練習多益普及聽力）">
+          🔊 語速：<span id="speech-speed-label">1.0x 正常</span>
+        </button>
+      </div>
+    </div>
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="flashcards" role="tab">📚 核心單字卡</button>
+      <button class="tab-btn" data-tab="stem" role="tab">🧩 題幹骨架特訓</button>
+      <button class="tab-btn" data-tab="part5" role="tab">⚡ Part 5 盲解</button>
+      <button class="tab-btn" data-tab="affixes" role="tab">🧠 字首字尾</button>
+      <button class="tab-btn" data-tab="wrongbook" role="tab">🔖 錯題本＆收藏 <span class="badge-count" id="wrong-count-badge">0</span></button>
+      <button class="tab-btn" data-tab="dashboard" role="tab">📊 衝刺儀表板</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- ==================== 分頁一：核心高頻單字卡 ==================== -->
+    <section id="tab-flashcards" class="tab-panel active">
+      <div class="toolbar">
+        <div class="filter-group">
+          <label for="fc-mode-select">篩選方式</label>
+          <select id="fc-mode-select">
+            <option value="finals" selected>🎯 期末考衝刺 (Unit 3–7｜306字)</option>
+            <option value="unit">依單元 (Unit 1–8)</option>
+            <option value="day">依每日進度 (Day 1–14)</option>
+            <option value="extra">📌 教材外補遺 (考後雙軌｜240字)</option>
+          </select>
+          <select id="fc-filter-select"></select>
+        </div>
+        <div class="filter-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="fc-auto-speak" checked /> 🔊 正面自動唸單字
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="fc-hide-mastered" /> 只看未熟練
+          </label>
+          <button class="btn btn-ghost btn-sm" id="fc-shuffle-btn">🔀 隨機洗牌</button>
+        </div>
+      </div>
+
+      <div class="progress-meta">
+        <span id="fc-counter">第 0 / 0 張</span>
+        <span id="fc-mastered-meta">本區已記熟：0</span>
+      </div>
+
+      <div class="flashcard-stage">
+        <div class="flashcard" id="flashcard" tabindex="0">
+          <div class="flashcard-inner">
+            <!-- 正面 -->
+            <div class="flashcard-face flashcard-front">
+              <div class="card-tags">
+                <span class="pill pill-indigo" id="fc-unit-tag">Unit 1</span>
+                <span class="pill pill-slate" id="fc-pos-tag">v.</span>
+                <span class="pill pill-rose hidden" id="fc-tier-tag">🔥 未考必背</span>
+                <span class="pill pill-emerald hidden" id="fc-mastered-tag">✅ 已記熟</span>
+              </div>
+              <div class="fc-word" id="fc-word">載入中...</div>
+              <div class="fc-audio-row">
+                <button class="btn btn-audio" id="fc-speak-word" type="button">🔊 唸單字</button>
+                <button class="btn btn-audio-outline" id="fc-speak-example" type="button">🗣️ 唸例句</button>
+              </div>
+              <p class="flip-hint">點擊卡片任意處翻面看中文與例句</p>
+            </div>
+            <!-- 反面 -->
+            <div class="flashcard-face flashcard-back">
+              <div class="card-tags">
+                <span class="pill pill-indigo" id="fc-back-word">word</span>
+                <span class="pill pill-amber" id="fc-back-collocation">collocation</span>
+              </div>
+              <div class="fc-zh" id="fc-zh">中文解釋</div>
+              <div class="fc-mnemonic-box hidden" id="fc-mnemonic-box">
+                <div class="fc-mnemonic-text" id="fc-mnemonic-text"></div>
+                <div class="fc-deriv-text hidden" id="fc-deriv-text"></div>
+              </div>
+              <div class="fc-example-box">
+                <div class="fc-example-en" id="fc-example-en">Short example sentence.</div>
+                <div class="fc-example-zh" id="fc-example-zh">中文翻譯。</div>
+              </div>
+              <div class="fc-audio-row">
+                <button class="btn btn-audio btn-sm" id="fc-back-speak-example" type="button">🔊 再聽一次例句</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fc-actions">
+        <button class="btn btn-ghost" id="fc-prev-btn">上一個</button>
+        <button class="btn btn-danger" id="fc-unknown-btn">← ❌ 不熟（加入錯題本）</button>
+        <button class="btn btn-success" id="fc-known-btn">→ ✅ 已記熟（減少出現）</button>
+        <button class="btn btn-ghost" id="fc-next-btn">跳過</button>
+      </div>
+      <div class="shortcut-hint">
+        ⌨️ 鍵盤快刷：<span><kbd>←</kbd> 不熟</span><span><kbd>↓</kbd> 翻面</span><span><kbd>→</kbd> 已記熟</span>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁二：題幹骨架極短句挖空特訓 ==================== -->
+    <section id="tab-stem" class="tab-panel">
+      <div class="toolbar">
+        <div class="filter-group">
+          <label for="stem-cat-select">題庫範圍</label>
+          <select id="stem-cat-select">
+            <option value="all">全部題幹骨架（102 題）</option>
+            <option value="A">類別 A：連接詞與介系詞（42 題）</option>
+            <option value="B">類別 B：萬用基礎動詞（60 題）</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <span class="stat-pill" id="stem-score-pill">答對率：0 / 0</span>
+          <button class="btn btn-ghost btn-sm" id="stem-restart-btn">🔄 重新出題</button>
+        </div>
+      </div>
+
+      <div class="quiz-card">
+        <div class="card-tags">
+          <span class="pill pill-indigo" id="stem-type-tag">類別 A：連接詞與介系詞</span>
+          <span class="pill pill-slate" id="stem-progress-tag">第 1 / 102 題</span>
+        </div>
+        <div class="quiz-sentence" id="stem-sentence">載入中...</div>
+        <div class="options-grid" id="stem-options"></div>
+
+        <div class="feedback-box hidden" id="stem-feedback">
+          <div class="feedback-header" id="stem-feedback-title"></div>
+          <div class="logic-badges" id="stem-logic-badges"></div>
+          <p class="feedback-zh" id="stem-feedback-zh"></p>
+          <p class="feedback-note" id="stem-feedback-note"></p>
+          <div class="feedback-actions">
+            <button class="btn btn-audio-outline btn-sm" id="stem-speak-btn">🔊 朗讀完整句</button>
+            <button class="btn btn-primary" id="stem-next-btn">下一題 →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁三：Part 5 詞性字尾 5 秒盲解訓練 ==================== -->
+    <section id="tab-part5" class="tab-panel">
+      <div class="toolbar">
+        <div class="filter-group">
+          <label for="p5-filter-select">題型篩選</label>
+          <select id="p5-filter-select">
+            <option value="all">全部 45 題（全範圍混練）</option>
+            <option value="type1">型態 1：傳統同字根 4 詞性（15 題）</option>
+            <option value="type2">型態 2：2 動 1 名 1 形混戰（15 題）</option>
+            <option value="type3">型態 3：次要字尾＆必防陷阱（15 題）</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label class="switch-label">
+            <input type="checkbox" id="p5-timer-toggle" checked />
+            <span>⏱️ 5 秒盲解倒數</span>
+          </label>
+          <button class="btn btn-amber btn-sm" id="p5-guide-toggle-btn">📖 詞性字尾速查表</button>
+        </div>
+      </div>
+
+      <!-- 詞性字尾速查抽屜 -->
+      <div class="guide-drawer hidden" id="p5-guide-drawer">
+        <div class="drawer-header">
+          <h3>📖 Part 5 詞性字尾速查表（核心 25 組 ＋ 次要 6 組 ＋ 必防陷阱）</h3>
+          <button class="btn btn-ghost btn-sm" id="p5-guide-close-btn">✕ 收合</button>
+        </div>
+        <div id="p5-guide-content" class="guide-content"></div>
+      </div>
+
+      <div class="quiz-card">
+        <div class="p5-top-row">
+          <div class="card-tags">
+            <span class="pill pill-violet" id="p5-type-tag">型態 1</span>
+            <span class="pill pill-slate" id="p5-progress-tag">第 1 / 45 題</span>
+            <span class="stat-pill" id="p5-score-pill">答對：0 / 0</span>
+          </div>
+          <div class="timer-wrap" id="p5-timer-wrap">
+            <span class="timer-text" id="p5-timer-text">5.0s</span>
+            <div class="timer-bar-bg"><div class="timer-bar-fill" id="p5-timer-bar"></div></div>
+          </div>
+        </div>
+
+        <div class="quiz-sentence p5-sentence" id="p5-sentence">載入中...</div>
+        <div class="options-grid" id="p5-options"></div>
+
+        <div class="feedback-box hidden" id="p5-feedback">
+          <div class="feedback-header" id="p5-feedback-title"></div>
+          <div class="neighbor-legend">
+            <span class="legend-item"><span class="hl-left">🔵 左鄰居</span> 決定結構開頭</span>
+            <span class="legend-item"><span class="hl-right">🟠 右鄰居</span> 決定撞牆／受詞</span>
+            <span class="pill pill-amber" id="p5-suffix-id">字尾身分證</span>
+          </div>
+          <p class="blind-tip" id="p5-blind-tip"></p>
+          <div class="feedback-actions">
+            <button class="btn btn-primary" id="p5-next-btn">下一題 →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁三之二：字首字尾（翻卡＋心智圖） ==================== -->
+    <section id="tab-affixes" class="tab-panel">
+      <div class="subtab-bar">
+        <button class="subtab-btn active" data-af-view="cards" type="button">🃏 翻卡特訓</button>
+        <button class="subtab-btn" data-af-view="mindmap" type="button">🗺️ 互動心智圖</button>
+      </div>
+
+      <!-- 子分頁 A：翻卡特訓 -->
+      <div id="af-view-cards">
+        <div class="toolbar">
+          <div class="filter-group">
+            <label for="af-cat-select">範圍篩選</label>
+            <select id="af-cat-select">
+              <option value="all" selected>全部字首字尾（64 張）</option>
+              <option value="overlap">⚠️ 10 大重複字尾＋陷阱（13 張）</option>
+              <option value="pure">✅ 100% 單一詞性純字尾（22 張）</option>
+              <option value="prefix">🔤 5 大語意高頻字首（27 張）</option>
+              <option value="rule">💡 核心鐵律（2 張）</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="af-hide-mastered" /> 只看未熟練
+            </label>
+            <button class="btn btn-ghost btn-sm" id="af-shuffle-btn" type="button">🔀 隨機洗牌</button>
+          </div>
+        </div>
+
+        <div class="progress-meta">
+          <span id="af-counter">第 0 / 0 張</span>
+          <span id="af-mastered-meta">本區已記熟：0</span>
+        </div>
+
+        <div class="flashcard-stage">
+          <div class="flashcard" id="af-flashcard" tabindex="0">
+            <div class="flashcard-inner">
+              <!-- 正面 -->
+              <div class="flashcard-face flashcard-front">
+                <div class="card-tags">
+                  <span class="pill pill-rose" id="af-badge-tag">Overlap Suffix</span>
+                  <span class="pill pill-emerald hidden" id="af-mastered-tag">Mastered</span>
+                </div>
+                <div>
+                  <div class="fc-word" id="af-front-title">-al</div>
+                  <p class="af-front-hint" id="af-front-hint">approval / national</p>
+                </div>
+                <div>
+                  <div class="fc-audio-row">
+                    <button class="btn btn-audio" id="af-speak-examples" type="button">🔊 Pronounce</button>
+                  </div>
+                  <p class="flip-hint">Tap card to flip</p>
+                </div>
+              </div>
+              <!-- 反面 -->
+              <div class="flashcard-face flashcard-back">
+                <div class="card-tags">
+                  <span class="pill pill-indigo" id="af-back-badge">-al</span>
+                </div>
+                <div class="af-summary" id="af-back-summary">動詞 + -al = 純名詞｜名詞 + -al = 形容詞</div>
+                <div class="fc-mnemonic-box">
+                  <div class="fc-mnemonic-text" id="af-back-tip"></div>
+                </div>
+                <div class="fc-example-box">
+                  <div class="af-example-note" id="af-back-example-note"></div>
+                  <div class="af-word-chips" id="af-back-word-chips"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="fc-actions">
+          <button class="btn btn-ghost" id="af-prev-btn" type="button">上一個</button>
+          <button class="btn btn-danger" id="af-unknown-btn" type="button">← ❌ 不熟（加入錯題本）</button>
+          <button class="btn btn-success" id="af-known-btn" type="button">→ ✅ 已記熟</button>
+          <button class="btn btn-ghost" id="af-next-btn" type="button">跳過</button>
+        </div>
+        <div class="shortcut-hint">
+          ⌨️ 鍵盤快刷：<span><kbd>←</kbd> 不熟</span><span><kbd>↓</kbd> 翻面</span><span><kbd>→</kbd> 已記熟</span>
+        </div>
+      </div>
+
+      <!-- 子分頁 B：互動心智圖 -->
+      <div id="af-view-mindmap" class="hidden">
+        <div class="toolbar">
+          <div class="filter-group" style="flex:1; min-width:240px;">
+            <input type="text" id="mm-search-input" placeholder="🔍 搜尋字首、字尾或例字（如 -al, -ly, approval）" style="width:100%; max-width:380px;" />
+          </div>
+          <div class="filter-group">
+            <button class="btn btn-amber btn-sm" id="mm-only-overlap" type="button">⚠️ 只展開重複字尾</button>
+            <button class="btn btn-primary btn-sm" id="mm-toggle-answers" type="button">👁️ 顯示全部中文</button>
+            <button class="btn btn-ghost btn-sm" id="mm-expand-all" type="button">➕ 全部展開（英文）</button>
+            <button class="btn btn-ghost btn-sm" id="mm-collapse-all" type="button">➖ 全部收合</button>
+          </div>
+        </div>
+        <p class="mm-legend">💡 小測驗模式：先看純英文節點與例字，點擊該節點往下展開「中文規則與口訣」；點英文膠囊可直接發音！</p>
+        <div id="mm-canvas" class="mm-container"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁四：我的錯題本＆題幹生字收藏 ==================== -->
+    <section id="tab-wrongbook" class="tab-panel">
+      <div class="wb-grid">
+        <!-- 左側：手動新增盲區生字 + 匯出匯入 -->
+        <div class="wb-sidebar">
+          <div class="panel-card">
+            <h3>➕ 手動新增盲區生字</h3>
+            <p class="muted-sm">寫考卷或模擬題看到不會的基礎字，隨時存進來！</p>
+            <form id="custom-word-form" class="stack-form">
+              <input type="text" id="cw-word" placeholder="英文單字或詞塊（例：prior to）" required />
+              <input type="text" id="cw-zh" placeholder="中文解釋（例：在……之前 + 名詞）" required />
+              <input type="text" id="cw-example" placeholder="短句或備註（選填）" />
+              <button type="submit" class="btn btn-primary">💾 存入錯題本</button>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <h3>📦 備份與跨裝置同步（筆電 ↔ 實驗室）</h3>
+            <div class="stack-btns">
+              <button class="btn btn-success" id="export-quizlet-btn">📝 匯出錯題成 Quizlet (.txt)</button>
+              <button class="btn btn-primary" id="copy-sync-code-btn">📋 複製同步代碼（傳給自己）</button>
+              <textarea id="sync-code-input" rows="2" placeholder="貼上從另一台電腦複製的同步代碼..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem; resize:vertical;"></textarea>
+              <button class="btn btn-ghost" id="apply-sync-code-btn">📥 套用同步代碼還原</button>
+              <button class="btn btn-ghost" id="export-json-btn">📤 匯出進度備份檔 (.json)</button>
+              <label class="btn btn-ghost file-btn">
+                📥 匯入 JSON 備份還原
+                <input type="file" id="import-json-input" accept=".json" hidden />
+              </label>
+              <button class="btn btn-danger" id="clear-local-state-btn">🧹 清除本機紀錄（實驗室用完按此）</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側：錯題清單 & 一鍵重刷 -->
+        <div class="wb-main">
+          <div class="toolbar">
+            <div class="filter-group">
+              <select id="wb-filter-select">
+                <option value="all">全部錯題與收藏</option>
+                <option value="vocab">核心單字卡（不熟）</option>
+                <option value="stem">題幹骨架（答錯）</option>
+                <option value="part5">Part 5 盲解（答錯）</option>
+                <option value="affix">字首字尾（不熟）</option>
+                <option value="custom">手動收藏生字</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <button class="btn btn-primary btn-sm" id="wb-retry-btn">🔥 一鍵重刷錯題</button>
+            </div>
+          </div>
+
+          <!-- 錯題重刷小視窗 -->
+          <div class="panel-card retry-box hidden" id="wb-retry-box">
+            <div class="drawer-header">
+              <h3 id="wb-retry-title">🔥 錯題快刷模式</h3>
+              <button class="btn btn-ghost btn-sm" id="wb-retry-close">✕ 結束重刷</button>
+            </div>
+            <div class="retry-front" id="wb-retry-front"></div>
+            <div class="retry-back hidden" id="wb-retry-back"></div>
+            <div class="retry-actions">
+              <button class="btn btn-ghost btn-sm" id="wb-retry-speak">🔊 朗讀</button>
+              <button class="btn btn-amber btn-sm" id="wb-retry-reveal">👀 顯示答案</button>
+              <button class="btn btn-success btn-sm" id="wb-retry-resolve">✅ 已搞懂（移出錯題本）</button>
+              <button class="btn btn-primary btn-sm" id="wb-retry-next">下一題 →</button>
+            </div>
+          </div>
+
+          <div id="wb-list" class="wb-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁五：每日衝刺儀表板 ==================== -->
+    <section id="tab-dashboard" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-indigo">
+          <div class="kpi-label">🎯 距離 2027/01/31 多益普及</div>
+          <div class="kpi-value" id="dash-days-left">-- 天</div>
+          <div class="kpi-sub">穩紮穩打，每天推進一點點！</div>
+        </div>
+        <div class="kpi-card kpi-emerald">
+          <div class="kpi-label">🔥 今日已刷卡片／題數</div>
+          <div class="kpi-value" id="dash-today-count">0</div>
+          <div class="kpi-sub" id="dash-today-goal">每日目標：40 張</div>
+        </div>
+        <div class="kpi-card kpi-amber">
+          <div class="kpi-label">✅ 核心字庫已記熟</div>
+          <div class="kpi-value" id="dash-mastered-total">0 / 513</div>
+          <div class="kpi-sub" id="dash-mastered-pct">熟練度 0%</div>
+        </div>
+        <div class="kpi-card kpi-rose">
+          <div class="kpi-label">🔖 待消滅錯題／收藏</div>
+          <div class="kpi-value" id="dash-wrong-total">0</div>
+          <div class="kpi-sub">點「錯題本」隨時重刷清零</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h3>📈 各單元（Unit 1～Unit 8）核心單字熟練度</h3>
+        <div id="dash-unit-bars" class="unit-bars"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>🧩 題幹骨架 ＆ Part 5 盲解累積戰績</h3>
+        <div class="stats-row" id="dash-quiz-stats"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="data/offline_bundle.js"></script>
+  <script src="data/part5_data.js"></script>
+  <script src="data/affixes_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
