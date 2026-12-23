@@ -185,7 +185,13 @@
     if (mode === "finals") {
       const t1Cnt = finalsVocab.filter(v => v.tier === "T1").length;
       const t2Cnt = finalsVocab.filter(v => v.tier === "T2").length;
-      sel.appendChild(new Option(`🎯 全部期末考必背 (${finalsVocab.length} 字)`, "all"));
+      const bslCnt = finalsVocab.filter(v => v.tier === "BSL").length;
+      const coreCnt = t1Cnt + t2Cnt;
+      sel.appendChild(new Option(`🎯 期末考核心必背 (${coreCnt} 字｜T1+T2)`, "core"));
+      if (bslCnt) {
+        sel.appendChild(new Option(`🔷 進階防雷：BSL 商務字 (${bslCnt} 字｜含 tenure)`, "tier:BSL"));
+        sel.appendChild(new Option(`📚 全部收錄：核心＋進階 (${finalsVocab.length} 字)`, "all"));
+      }
       sel.appendChild(new Option(`🔥 只看 Tier 1 未考必背 (${t1Cnt} 字)`, "tier:T1"));
       sel.appendChild(new Option(`⭐ 只看 Tier 2 回馬槍必防 (${t2Cnt} 字)`, "tier:T2"));
       for (let d = 1; d <= 10; d++) {
@@ -196,7 +202,7 @@
       }
       for (let u = 3; u <= 7; u++) {
         const uCnt = finalsVocab.filter(v => v.unit === `Unit ${u}`).length;
-        sel.appendChild(new Option(`Unit ${u} 期末必背 (${uCnt} 字)`, `unit:Unit ${u}`));
+        sel.appendChild(new Option(`Unit ${u} 期末範圍 (${uCnt} 字)`, `unit:Unit ${u}`));
       }
     } else if (mode === "extra") {
       const e1Cnt = extraVocab.filter(v => v.tier === "E1").length;
@@ -235,7 +241,9 @@
     let items = mode === "finals" ? [...finalsVocab] : (mode === "extra" ? [...extraVocab] : [...coreVocab]);
     if (val !== "all") {
       if (mode === "finals" || mode === "extra") {
-        if (val.startsWith("tier:")) {
+        if (val === "core") {
+          items = items.filter(v => v.tier === "T1" || v.tier === "T2");
+        } else if (val.startsWith("tier:")) {
           const t = val.slice(5);
           items = items.filter(v => v.tier === t);
         } else if (val.startsWith("day:")) {
@@ -318,7 +326,7 @@
     if (item.tierLabel) {
       tierTag.textContent = item.tierLabel;
       tierTag.classList.remove("hidden");
-      const pillClass = item.tier === "T2" ? "pill-amber" : (item.tier === "E1" ? "pill-emerald" : "pill-rose");
+      const pillClass = item.tier === "T2" ? "pill-amber" : (item.tier === "E1" ? "pill-emerald" : (item.tier === "BSL" ? "pill-indigo" : "pill-rose"));
       tierTag.className = `pill ${pillClass}`;
     } else {
       tierTag.classList.add("hidden");
