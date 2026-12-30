@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="grammar_sprint.css" />
   <link rel="stylesheet" href="reading_tips.css" />
+  <link rel="stylesheet" href="final_exam.css" />
 </head>
 <body>
   <header class="app-header">
@@ -38,6 +39,7 @@
       <button class="tab-btn" data-tab="listening" role="tab">🎧 聽力盲測</button>
       <button class="tab-btn" data-tab="wrongbook" role="tab">🔖 錯題本＆收藏 <span class="badge-count" id="wrong-count-badge">0</span></button>
       <button class="tab-btn" data-tab="dashboard" role="tab">📊 衝刺儀表板</button>
+      <button class="tab-btn" data-tab="final-exam" role="tab">🎯 考前衝刺專區</button>
     </nav>
   </header>
 
@@ -668,6 +670,11 @@
         <div class="stats-row" id="dash-quiz-stats"></div>
       </div>
     </section>
+
+    <!-- ==================== 獨立分頁：考前衝刺專區 ==================== -->
+    <section id="tab-final-exam" class="tab-panel">
+      <div id="fe-mount"></div>
+    </section>
   </main>
 
   <footer class="app-footer">
@@ -684,5 +691,7 @@
   <script src="grammar_sprint.js"></script>
   <script src="data/reading_tips_data.js"></script>
   <script src="reading_tips.js"></script>
+  <script src="data/final_exam_data.js"></script>
+  <script src="final_exam.js"></script>
 </body>
 </html>
