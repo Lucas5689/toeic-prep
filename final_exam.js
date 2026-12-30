@@ -122,7 +122,9 @@
     const pool = getSectionFullPool();
     return pool.filter(item => {
       if (state.section === "vocab") {
-        if (state.vocabGroup === "core_comeback") {
+        if (state.vocabGroup === "all_vocab") {
+          // 全部 Unit 3-7（主力＋回馬槍＋BSL＋冷門補齊）
+        } else if (state.vocabGroup === "core_comeback") {
           if (item.group !== "core" && item.group !== "comeback") return false;
         } else if (item.group !== state.vocabGroup) {
           return false;
@@ -207,6 +209,7 @@
 
   function countVocab(groupKey) {
     if (!data) return 0;
+    if (groupKey === "all_vocab") return data.vocabItems.length;
     return data.vocabItems.filter(item => {
       if (groupKey === "core_comeback") return item.group === "core" || item.group === "comeback";
       return item.group === groupKey;
@@ -238,6 +241,8 @@
         { k: "core", label: "🔥 主力必考", cnt: countVocab("core") },
         { k: "comeback", label: "⭐ 高頻回馬槍", cnt: countVocab("comeback") },
         { k: "bsl", label: "🔷 進階防雷 (BSL)", cnt: countVocab("bsl") },
+        { k: "low", label: "⚪ 冷門補齊", cnt: countVocab("low") },
+        { k: "all_vocab", label: "📚 全部未考＋回馬槍", cnt: countVocab("all_vocab") },
       ];
       const units = ["all", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"];
       filterHtml = `
@@ -339,8 +344,8 @@
 
         <div class="fe-top-controls">
           <div class="fe-seg-group" role="group" aria-label="切換考前衝刺區塊">
-            <button type="button" class="fe-seg-btn ${state.section === "vocab" ? "active" : ""}" data-fe-section="vocab">📘 Unit 3–7 單字 (335)</button>
-            <button type="button" class="fe-seg-btn ${state.section === "reading" ? "active" : ""}" data-fe-section="reading">📄 兩篇課文詞彙 (76)</button>
+            <button type="button" class="fe-seg-btn ${state.section === "vocab" ? "active" : ""}" data-fe-section="vocab">📘 Unit 3–7 單字 (${data.vocabItems.length})</button>
+            <button type="button" class="fe-seg-btn ${state.section === "reading" ? "active" : ""}" data-fe-section="reading">📄 兩篇課文詞彙 (${data.readingItems.length})</button>
           </div>
           <div class="fe-seg-group" role="group" aria-label="切換練習模式">
             <button type="button" class="fe-seg-btn ${state.mode === "flashcard" ? "active" : ""}" data-fe-mode="flashcard">🃏 字卡翻面</button>
@@ -389,7 +394,7 @@
     const leftTags = item.section === "vocab"
       ? `
         <span class="fe-pill fe-pill-indigo">${escapeHtml((item.units || [item.unit]).join(" / "))}</span>
-        <span class="fe-pill ${item.group === "comeback" ? "fe-pill-amber" : item.group === "bsl" ? "fe-pill-violet" : "fe-pill-rose"}">${escapeHtml(item.groupLabel)}</span>
+        <span class="fe-pill ${item.group === "comeback" ? "fe-pill-amber" : item.group === "bsl" ? "fe-pill-violet" : item.group === "low" ? "fe-pill-slate" : "fe-pill-rose"}">${escapeHtml(item.groupLabel)}</span>
         ${(item.freq_tags || []).map(t => `<span class="fe-pill fe-pill-slate">${escapeHtml(t)}</span>`).join("")}
       `
       : `
@@ -475,7 +480,7 @@
     const item = quizList[quizIdx];
     const tags = item.section === "vocab"
       ? `<span class="fe-pill fe-pill-indigo">${escapeHtml((item.units || [item.unit]).join(" / "))}</span>
-         <span class="fe-pill ${item.group === "comeback" ? "fe-pill-amber" : item.group === "bsl" ? "fe-pill-violet" : "fe-pill-rose"}">${escapeHtml(item.groupLabel)}</span>`
+         <span class="fe-pill ${item.group === "comeback" ? "fe-pill-amber" : item.group === "bsl" ? "fe-pill-violet" : item.group === "low" ? "fe-pill-slate" : "fe-pill-rose"}">${escapeHtml(item.groupLabel)}</span>`
       : `<span class="fe-pill fe-pill-indigo">${escapeHtml(item.lessonLabel)}</span>
          <span class="fe-pill ${item.priority === "footer" ? "fe-pill-rose" : item.priority === "nawl" ? "fe-pill-amber" : "fe-pill-violet"}">${escapeHtml(item.priorityLabel)}</span>`;
 
