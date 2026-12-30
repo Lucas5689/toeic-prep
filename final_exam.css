@@ -202,10 +202,55 @@
   transition: width 0.25s ease;
 }
 
-/* 3D 翻面字卡 */
+/* 3D 翻面字卡與零破梗換卡動畫 */
 .fe-card-stage {
+  position: relative;
   perspective: 1100px;
   min-height: 330px;
+  overflow: hidden;
+  padding: 4px 2px;
+}
+
+.fe-card-motion {
+  position: relative;
+  transition: transform 0.16s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.16s ease;
+  will-change: transform, opacity;
+}
+
+.fe-card-motion.is-exit-left {
+  transform: translateX(-56px) rotate(-1.5deg);
+  opacity: 0;
+}
+
+.fe-card-motion.is-exit-right {
+  transform: translateX(56px) rotate(1.5deg);
+  opacity: 0;
+}
+
+.fe-card-motion.is-exit-prev {
+  transform: translateX(36px);
+  opacity: 0;
+}
+
+.fe-card-motion.is-exit-next {
+  transform: translateX(-36px);
+  opacity: 0;
+}
+
+.fe-card-motion.is-exit-left .fe-face {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.24), 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.fe-card-motion.is-exit-right .fe-face {
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24), 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.fe-card-motion.is-enter-start {
+  transition: none !important;
+  transform: translateY(10px) scale(0.985);
+  opacity: 0;
 }
 
 .fe-flashcard {
@@ -216,6 +261,67 @@
   transform-style: preserve-3d;
   transition: transform 0.45s cubic-bezier(0.22, 0.8, 0.28, 1);
   outline: none;
+}
+
+.fe-flashcard.no-flip-transition {
+  transition: none !important;
+}
+
+.fe-swipe-toast {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 10;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.fe-swipe-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.fe-swipe-toast.review {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #f59e0b;
+}
+
+.fe-swipe-toast.mastered {
+  background: #d1fae5;
+  color: #047857;
+  border: 1px solid #10b981;
+}
+
+.fe-shortcut-hint {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-top: -4px;
+}
+
+.fe-shortcut-hint kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 0.78rem;
+  font-family: inherit;
+  font-weight: 700;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow: 0 1px 0 #cbd5e1;
+  margin: 0 2px;
 }
 
 .fe-flashcard.is-flipped {
@@ -510,5 +616,8 @@
     text-align: center;
     padding: 8px 10px;
     font-size: 0.84rem;
+  }
+  .fe-shortcut-hint {
+    display: none;
   }
 }

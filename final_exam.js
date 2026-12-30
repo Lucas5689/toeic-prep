@@ -9,6 +9,10 @@
   let fcList = [];
   let fcIdx = 0;
   let fcFlipped = false;
+  let isTransitioning = false;
+  let transitionTimer = null;
+  let pendingEnterAnim = false;
+  let keyListenerBound = false;
 
   let quizList = [];
   let quizIdx = 0;
@@ -138,7 +142,17 @@
     });
   }
 
+  function cancelPendingTransition() {
+    if (transitionTimer) {
+      clearTimeout(transitionTimer);
+      transitionTimer = null;
+    }
+    isTransitioning = false;
+    pendingEnterAnim = false;
+  }
+
   function rebuildFlashcards(shouldShuffle = false) {
+    cancelPendingTransition();
     const items = getFilteredItems(false);
     fcList = shouldShuffle ? shuffleArray(items) : items;
     fcIdx = 0;
@@ -385,34 +399,37 @@
 
     return `
       <div class="fe-card-stage">
-        <div class="fe-flashcard ${fcFlipped ? "is-flipped" : ""}" id="fe-flashcard" tabindex="0">
-          <div class="fe-face fe-face-front">
-            <div class="fe-tags">${leftTags}${statusBadge}</div>
-            <div>
-              <div class="fe-word-main">${escapeHtml(item.word)}</div>
-              <div class="fe-pos-sub">${escapeHtml(item.pos)}</div>
+        <div class="fe-swipe-toast" id="fe-swipe-toast"></div>
+        <div class="fe-card-motion ${pendingEnterAnim ? "is-enter-start" : ""}" id="fe-card-motion">
+          <div class="fe-flashcard ${fcFlipped ? "is-flipped" : ""}" id="fe-flashcard" tabindex="0">
+            <div class="fe-face fe-face-front">
+              <div class="fe-tags">${leftTags}${statusBadge}</div>
+              <div>
+                <div class="fe-word-main">${escapeHtml(item.word)}</div>
+                <div class="fe-pos-sub">${escapeHtml(item.pos)}</div>
+              </div>
+              <div class="fe-audio-row">
+                <button type="button" class="btn btn-audio btn-sm" id="fe-speak-word">🔊 唸單字</button>
+                <button type="button" class="btn btn-audio-outline btn-sm" id="fe-speak-ex">🗣️ 唸例句</button>
+              </div>
+              <p class="fe-flip-hint">點擊卡片任意處或按 ↑↓ 翻面看中文、搭配與原創例句</p>
             </div>
-            <div class="fe-audio-row">
-              <button type="button" class="btn btn-audio btn-sm" id="fe-speak-word">🔊 唸單字</button>
-              <button type="button" class="btn btn-audio-outline btn-sm" id="fe-speak-ex">🗣️ 唸例句</button>
-            </div>
-            <p class="fe-flip-hint">點擊卡片任意處翻面看中文、搭配與原創例句</p>
-          </div>
 
-          <div class="fe-face fe-face-back">
-            <div class="fe-tags">
-              <span class="fe-pill fe-pill-indigo">${escapeHtml(item.word)} (${escapeHtml(item.pos)})</span>
-              ${statusBadge}
-            </div>
-            <div class="fe-zh-main">${escapeHtml(item.zh)}</div>
-            ${item.collocation ? `<div class="fe-colloc">💡 搭配用法：${escapeHtml(item.collocation)}</div>` : ""}
-            ${item.mnemonic ? `<div class="fe-mnemonic">🧠 記憶提示：${escapeHtml(item.mnemonic)}</div>` : ""}
-            <div class="fe-example-box">
-              <div class="fe-example-en">${escapeHtml(item.short_example)}</div>
-              <div class="fe-example-zh">${escapeHtml(item.example_zh)}</div>
-            </div>
-            <div class="fe-audio-row">
-              <button type="button" class="btn btn-audio btn-sm" id="fe-back-speak-ex">🔊 朗讀例句</button>
+            <div class="fe-face fe-face-back">
+              <div class="fe-tags">
+                <span class="fe-pill fe-pill-indigo">${escapeHtml(item.word)} (${escapeHtml(item.pos)})</span>
+                ${statusBadge}
+              </div>
+              <div class="fe-zh-main">${escapeHtml(item.zh)}</div>
+              ${item.collocation ? `<div class="fe-colloc">💡 搭配用法：${escapeHtml(item.collocation)}</div>` : ""}
+              ${item.mnemonic ? `<div class="fe-mnemonic">🧠 記憶提示：${escapeHtml(item.mnemonic)}</div>` : ""}
+              <div class="fe-example-box">
+                <div class="fe-example-en">${escapeHtml(item.short_example)}</div>
+                <div class="fe-example-zh">${escapeHtml(item.example_zh)}</div>
+              </div>
+              <div class="fe-audio-row">
+                <button type="button" class="btn btn-audio btn-sm" id="fe-back-speak-ex">🔊 朗讀例句</button>
+              </div>
             </div>
           </div>
         </div>
@@ -423,6 +440,13 @@
         <button type="button" class="btn btn-amber" id="fe-mark-review">🟠 待加強</button>
         <button type="button" class="btn btn-success" id="fe-mark-mastered">✅ 已熟記</button>
         <button type="button" class="btn btn-ghost" id="fe-next-btn">下一張 →</button>
+      </div>
+      <div class="fe-shortcut-hint">
+        <span><kbd>←</kbd> 不熟悉（待加強）</span>
+        <span>｜</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd> 翻面</span>
+        <span>｜</span>
+        <span><kbd>→</kbd> 熟悉（已熟記）</span>
       </div>
     `;
   }
@@ -618,14 +642,25 @@
       });
     }
 
+    // 進場平滑淡入（步驟 C 收尾）
+    if (pendingEnterAnim) {
+      pendingEnterAnim = false;
+      const motionEl = mount.querySelector("#fe-card-motion");
+      if (motionEl) {
+        void motionEl.offsetWidth;
+        requestAnimationFrame(() => {
+          motionEl.classList.remove("is-enter-start");
+        });
+      }
+    }
+
     // Flashcard interactions
     const cardEl = mount.querySelector("#fe-flashcard");
     if (cardEl && fcList[fcIdx]) {
       const currentItem = fcList[fcIdx];
       cardEl.addEventListener("click", e => {
-        if (e.target.closest("button")) return;
-        fcFlipped = !fcFlipped;
-        cardEl.classList.toggle("is-flipped", fcFlipped);
+        if (e.target.closest("button") || isTransitioning) return;
+        flipCurrentCard();
       });
 
       const speakWordBtn = mount.querySelector("#fe-speak-word");
@@ -653,44 +688,27 @@
       const prevBtn = mount.querySelector("#fe-prev-btn");
       if (prevBtn) {
         prevBtn.addEventListener("click", () => {
-          fcIdx = (fcIdx - 1 + fcList.length) % fcList.length;
-          fcFlipped = false;
-          render();
+          transitionCard("prev");
         });
       }
       const nextBtn = mount.querySelector("#fe-next-btn");
       if (nextBtn) {
         nextBtn.addEventListener("click", () => {
-          fcIdx = (fcIdx + 1) % fcList.length;
-          fcFlipped = false;
-          render();
+          transitionCard("next");
         });
       }
 
       const markReview = mount.querySelector("#fe-mark-review");
       if (markReview) {
         markReview.addEventListener("click", () => {
-          state.statuses[currentItem.id] = "review";
-          saveState();
-          fcIdx = (fcIdx + 1) % fcList.length;
-          fcFlipped = false;
-          render();
+          transitionCard("review");
         });
       }
 
       const markMastered = mount.querySelector("#fe-mark-mastered");
       if (markMastered) {
         markMastered.addEventListener("click", () => {
-          state.statuses[currentItem.id] = "mastered";
-          saveState();
-          if (state.onlyUnmastered) {
-            fcList.splice(fcIdx, 1);
-            if (fcIdx >= fcList.length) fcIdx = 0;
-          } else {
-            fcIdx = (fcIdx + 1) % fcList.length;
-          }
-          fcFlipped = false;
-          render();
+          transitionCard("mastered");
         });
       }
     }
@@ -734,12 +752,113 @@
     }
   }
 
+  function flipCurrentCard() {
+    if (isTransitioning || !fcList.length) return;
+    const cardEl = document.getElementById("fe-flashcard");
+    if (!cardEl) return;
+    fcFlipped = !fcFlipped;
+    cardEl.classList.toggle("is-flipped", fcFlipped);
+  }
+
+  function transitionCard(action) {
+    // 換卡動畫進行中鎖定重複觸發，防止快速連按露出背面
+    if (isTransitioning || !fcList.length) return;
+    const currentItem = fcList[fcIdx];
+    if (!currentItem) return;
+
+    const motionEl = document.getElementById("fe-card-motion");
+    const cardEl = document.getElementById("fe-flashcard");
+    const toastEl = document.getElementById("fe-swipe-toast");
+
+    isTransitioning = true;
+
+    // 步驟 A：維持原卡文字與正反面狀態不變，播放滑出淡出動畫（165ms）
+    if (motionEl) {
+      const exitClass = action === "review"
+        ? "is-exit-left"
+        : action === "mastered"
+          ? "is-exit-right"
+          : action === "prev"
+            ? "is-exit-prev"
+            : "is-exit-next";
+      motionEl.classList.add(exitClass);
+    }
+    if (toastEl && (action === "review" || action === "mastered")) {
+      toastEl.textContent = action === "review" ? "🟠 待加強" : "✅ 已熟記";
+      toastEl.className = `fe-swipe-toast ${action} show`;
+    }
+
+    transitionTimer = setTimeout(() => {
+      transitionTimer = null;
+
+      // 步驟 B：卡片已完全淡出後，關閉翻面過渡、強制歸零回正面並觸發瀏覽器重繪
+      if (cardEl) {
+        cardEl.classList.add("no-flip-transition");
+        cardEl.classList.remove("is-flipped");
+        void cardEl.offsetWidth;
+      }
+
+      // 步驟 C：更新狀態與索引，確認回到正面後才寫入新卡內容並播放進場動畫
+      if (action === "review") {
+        state.statuses[currentItem.id] = "review";
+        saveState();
+        fcIdx = (fcIdx + 1) % fcList.length;
+      } else if (action === "mastered") {
+        state.statuses[currentItem.id] = "mastered";
+        saveState();
+        if (state.onlyUnmastered) {
+          fcList.splice(fcIdx, 1);
+          if (fcIdx >= fcList.length) fcIdx = 0;
+        } else {
+          fcIdx = (fcIdx + 1) % fcList.length;
+        }
+      } else if (action === "prev") {
+        fcIdx = (fcIdx - 1 + fcList.length) % fcList.length;
+      } else {
+        fcIdx = (fcIdx + 1) % fcList.length;
+      }
+
+      fcFlipped = false;
+      pendingEnterAnim = fcList.length > 0;
+      render();
+      isTransitioning = false;
+    }, 165);
+  }
+
+  function handleKeydown(e) {
+    // 嚴格作用域防呆：僅在「考前衝刺專區」作用中且為「字卡模式」時生效
+    const panel = document.getElementById("tab-final-exam");
+    if (!panel || !panel.classList.contains("active")) return;
+    if (state.mode !== "flashcard") return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    const activeTag = (document.activeElement && document.activeElement.tagName || "").toUpperCase();
+    if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+
+    if (!fcList.length) return;
+
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      flipCurrentCard();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      transitionCard("review");
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      transitionCard("mastered");
+    }
+  }
+
   function init() {
     if (typeof window === "undefined" || !window.FINAL_EXAM_DATA) return;
     data = window.FINAL_EXAM_DATA;
     rebuildFlashcards(false);
     rebuildQuiz();
     render();
+    if (!keyListenerBound) {
+      document.addEventListener("keydown", handleKeydown);
+      keyListenerBound = true;
+    }
   }
 
   if (document.readyState === "loading") {
