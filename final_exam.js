@@ -9,10 +9,18 @@
   let fcList = [];
   let fcIdx = 0;
   let fcFlipped = false;
+  let fcUndoStack = [];
   let isTransitioning = false;
   let transitionTimer = null;
   let pendingEnterAnim = false;
+  let pendingAutoSpeak = false;
+  let suppressNextClick = false;
+  let suppressClickTimer = null;
   let keyListenerBound = false;
+
+  const SWIPE_THRESHOLD = 70;
+  const TAP_MOVE_LIMIT = 10;
+  const LOCK_THRESHOLD = 10;
 
   let quizList = [];
   let quizIdx = 0;
@@ -31,6 +39,7 @@
       readingPriority: "all", // "all" | "footer" | "nawl" | "keyword"
       readingLesson: "all", // "all" | "L1" | "L2"
       onlyUnmastered: false,
+      autoSpeak: true,
       quizType: "cloze", // "cloze" | "en2zh"
       statuses: {}, // { [id]: "mastered" | "review" }
       stats: { quizCorrect: 0, quizTotal: 0 },
@@ -46,6 +55,7 @@
       return {
         ...base,
         ...parsed,
+        autoSpeak: typeof parsed.autoSpeak === "boolean" ? parsed.autoSpeak : base.autoSpeak,
         statuses: parsed && typeof parsed.statuses === "object" && parsed.statuses ? parsed.statuses : {},
         stats: parsed && typeof parsed.stats === "object" && parsed.stats ? { ...base.stats, ...parsed.stats } : base.stats,
       };
@@ -95,6 +105,20 @@
     return { lang, rate };
   }
 
+  function isFinalExamTabActive() {
+    const panel = document.getElementById("tab-final-exam");
+    return !!(panel && panel.classList.contains("active"));
+  }
+
+  function cancelSpeech() {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore speech cancel errors
+    }
+  }
+
   function speakEnglish(text) {
     const clean = String(text || "").replace(/_{2,}/g, " ").trim();
     if (!clean) return;
@@ -107,9 +131,10 @@
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = lang;
       u.rate = rate;
+      u.onerror = () => {};
       window.speechSynthesis.speak(u);
     } catch {
-      // ignore speech errors
+      // ignore speech errors (e.g. autoplay policy before first gesture)
     }
   }
 
@@ -151,14 +176,18 @@
     }
     isTransitioning = false;
     pendingEnterAnim = false;
+    pendingAutoSpeak = false;
   }
 
-  function rebuildFlashcards(shouldShuffle = false) {
+  function rebuildFlashcards(shouldShuffle = false, triggerAutoSpeak = false) {
     cancelPendingTransition();
+    cancelSpeech();
     const items = getFilteredItems(false);
     fcList = shouldShuffle ? shuffleArray(items) : items;
     fcIdx = 0;
     fcFlipped = false;
+    fcUndoStack = [];
+    pendingAutoSpeak = triggerAutoSpeak && fcList.length > 0;
   }
 
   function rebuildQuiz() {
@@ -266,7 +295,10 @@
           </div>
           <div class="fe-sub-right">
             ${state.mode === "flashcard"
-              ? `<button type="button" class="btn btn-ghost btn-sm" id="fe-shuffle-btn">🔀 隨機洗牌</button>`
+              ? `
+                <button type="button" class="btn btn-sm fe-auto-speak-btn ${state.autoSpeak ? "is-on" : ""}" id="fe-auto-speak-btn" aria-pressed="${state.autoSpeak ? "true" : "false"}" title="切換字卡時自動朗讀英文單字">${state.autoSpeak ? "🔊 自動發音：開" : "🔇 自動發音：關"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="fe-shuffle-btn">🔀 隨機洗牌</button>
+              `
               : `
                 <select id="fe-quiztype-select" class="fe-select">
                   <option value="cloze" ${state.quizType === "cloze" ? "selected" : ""}>📝 挖空句選單字</option>
@@ -308,7 +340,10 @@
           </div>
           <div class="fe-sub-right">
             ${state.mode === "flashcard"
-              ? `<button type="button" class="btn btn-ghost btn-sm" id="fe-shuffle-btn">🔀 隨機洗牌</button>`
+              ? `
+                <button type="button" class="btn btn-sm fe-auto-speak-btn ${state.autoSpeak ? "is-on" : ""}" id="fe-auto-speak-btn" aria-pressed="${state.autoSpeak ? "true" : "false"}" title="切換字卡時自動朗讀英文單字">${state.autoSpeak ? "🔊 自動發音：開" : "🔇 自動發音：關"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="fe-shuffle-btn">🔀 隨機洗牌</button>
+              `
               : `
                 <select id="fe-quiztype-select" class="fe-select">
                   <option value="cloze" ${state.quizType === "cloze" ? "selected" : ""}>📝 挖空句選單字</option>
@@ -357,10 +392,15 @@
 
         <div class="fe-meta-row">
           <span>目前範圍熟記度：${currentScopeMastered} / ${currentScopeAll.length}（${pct}%）</span>
-          <span>${state.mode === "flashcard"
-            ? (fcList.length ? `字卡第 ${fcIdx + 1} / ${fcList.length} 張` : "本篩選目前 0 張")
-            : `本輪答對：${quizScore.correct} / ${quizScore.total}`
-          }</span>
+          <span class="fe-meta-right">
+            ${state.mode === "flashcard"
+              ? `
+                <span>${fcList.length ? `字卡第 ${fcIdx + 1} / ${fcList.length} 張` : "本篩選目前 0 張"}</span>
+                <button type="button" class="fe-undo-btn" id="fe-undo-btn" ${fcUndoStack.length ? "" : "disabled"} title="復原上一張（Undo）" aria-label="復原上一張">↩</button>
+              `
+              : `<span>本輪答對：${quizScore.correct} / ${quizScore.total}</span>`
+            }
+          </span>
         </div>
         <div class="fe-progress-track"><div class="fe-progress-fill" style="width:${pct}%"></div></div>
 
@@ -406,6 +446,8 @@
       <div class="fe-card-stage">
         <div class="fe-swipe-toast" id="fe-swipe-toast"></div>
         <div class="fe-card-motion ${pendingEnterAnim ? "is-enter-start" : ""}" id="fe-card-motion">
+          <div class="fe-drag-stamp fe-drag-stamp-left" aria-hidden="true">🟠 不熟悉</div>
+          <div class="fe-drag-stamp fe-drag-stamp-right" aria-hidden="true">✅ 熟悉</div>
           <div class="fe-flashcard ${fcFlipped ? "is-flipped" : ""}" id="fe-flashcard" tabindex="0">
             <div class="fe-face fe-face-front">
               <div class="fe-tags">${leftTags}${statusBadge}</div>
@@ -417,7 +459,7 @@
                 <button type="button" class="btn btn-audio btn-sm" id="fe-speak-word">🔊 唸單字</button>
                 <button type="button" class="btn btn-audio-outline btn-sm" id="fe-speak-ex">🗣️ 唸例句</button>
               </div>
-              <p class="fe-flip-hint">點擊卡片任意處或按 ↑↓ 翻面看中文、搭配與原創例句</p>
+              <p class="fe-flip-hint">點擊卡片任意處<span class="fe-desktop-only">或按 ↑↓ </span>翻面看中文、搭配與原創例句</p>
             </div>
 
             <div class="fe-face fe-face-back">
@@ -446,6 +488,7 @@
         <button type="button" class="btn btn-success" id="fe-mark-mastered">✅ 已熟記</button>
         <button type="button" class="btn btn-ghost" id="fe-next-btn">下一張 →</button>
       </div>
+      <div class="fe-mobile-swipe-hint">← 左滑不熟悉 ｜ 點擊翻面 ｜ 右滑熟悉 →</div>
       <div class="fe-shortcut-hint">
         <span><kbd>←</kbd> 不熟悉（待加強）</span>
         <span>｜</span>
@@ -541,7 +584,7 @@
       btn.addEventListener("click", () => {
         state.section = btn.dataset.feSection;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -551,8 +594,12 @@
       btn.addEventListener("click", () => {
         state.mode = btn.dataset.feMode;
         saveState();
-        if (state.mode === "quiz") rebuildQuiz();
-        else rebuildFlashcards(false);
+        if (state.mode === "quiz") {
+          cancelSpeech();
+          rebuildQuiz();
+        } else {
+          rebuildFlashcards(false, true);
+        }
         render();
       });
     });
@@ -561,7 +608,7 @@
       btn.addEventListener("click", () => {
         state.vocabGroup = btn.dataset.feVgroup;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -571,7 +618,7 @@
       btn.addEventListener("click", () => {
         state.readingPriority = btn.dataset.feRprio;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -582,7 +629,7 @@
       unitSel.addEventListener("change", () => {
         state.vocabUnit = unitSel.value;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -593,7 +640,7 @@
       lessonSel.addEventListener("change", () => {
         state.readingLesson = lessonSel.value;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -604,7 +651,7 @@
       unmasteredChk.addEventListener("change", () => {
         state.onlyUnmastered = unmasteredChk.checked;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
       });
@@ -615,16 +662,35 @@
       showAllBtn.addEventListener("click", () => {
         state.onlyUnmastered = false;
         saveState();
-        rebuildFlashcards(false);
+        rebuildFlashcards(false, state.mode === "flashcard");
         rebuildQuiz();
         render();
+      });
+    }
+
+    const autoSpeakBtn = mount.querySelector("#fe-auto-speak-btn");
+    if (autoSpeakBtn) {
+      autoSpeakBtn.addEventListener("click", () => {
+        state.autoSpeak = !state.autoSpeak;
+        saveState();
+        if (!state.autoSpeak) {
+          cancelSpeech();
+        }
+        render();
+      });
+    }
+
+    const undoBtn = mount.querySelector("#fe-undo-btn");
+    if (undoBtn) {
+      undoBtn.addEventListener("click", () => {
+        undoLastCard();
       });
     }
 
     const shuffleBtn = mount.querySelector("#fe-shuffle-btn");
     if (shuffleBtn) {
       shuffleBtn.addEventListener("click", () => {
-        rebuildFlashcards(true);
+        rebuildFlashcards(true, true);
         render();
       });
     }
@@ -647,26 +713,49 @@
       });
     }
 
-    // 進場平滑淡入（步驟 C 收尾）
+    // 進場平滑淡入（步驟 C 收尾）與自動發音
+    const shouldAutoSpeakNow = pendingAutoSpeak && state.autoSpeak && state.mode === "flashcard" && !fcFlipped && fcList[fcIdx] && isFinalExamTabActive();
+    pendingAutoSpeak = false;
+
     if (pendingEnterAnim) {
       pendingEnterAnim = false;
       const motionEl = mount.querySelector("#fe-card-motion");
+      const wordToSpeak = shouldAutoSpeakNow ? fcList[fcIdx].word : "";
       if (motionEl) {
         void motionEl.offsetWidth;
         requestAnimationFrame(() => {
           motionEl.classList.remove("is-enter-start");
+          if (wordToSpeak) {
+            speakEnglish(wordToSpeak);
+          }
         });
+      } else if (wordToSpeak) {
+        speakEnglish(wordToSpeak);
       }
+    } else if (shouldAutoSpeakNow) {
+      const wordToSpeak = fcList[fcIdx].word;
+      requestAnimationFrame(() => {
+        speakEnglish(wordToSpeak);
+      });
     }
 
     // Flashcard interactions
     const cardEl = mount.querySelector("#fe-flashcard");
+    const motionEl = mount.querySelector("#fe-card-motion");
     if (cardEl && fcList[fcIdx]) {
       const currentItem = fcList[fcIdx];
       cardEl.addEventListener("click", e => {
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          return;
+        }
         if (e.target.closest("button") || isTransitioning) return;
         flipCurrentCard();
       });
+
+      if (motionEl) {
+        bindTouchSwipe(motionEl);
+      }
 
       const speakWordBtn = mount.querySelector("#fe-speak-word");
       if (speakWordBtn) {
@@ -757,6 +846,127 @@
     }
   }
 
+  function markSuppressClick() {
+    suppressNextClick = true;
+    if (suppressClickTimer) clearTimeout(suppressClickTimer);
+    suppressClickTimer = setTimeout(() => {
+      suppressNextClick = false;
+      suppressClickTimer = null;
+    }, 350);
+  }
+
+  function bindTouchSwipe(motionEl) {
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let active = false;
+    let lock = null; // null | "h" | "v"
+    let moved = false;
+
+    function resetDragVisual() {
+      motionEl.classList.remove("is-dragging", "is-drag-left", "is-drag-right");
+      motionEl.style.transform = "";
+      motionEl.style.opacity = "";
+    }
+
+    motionEl.addEventListener("touchstart", e => {
+      if (isTransitioning || !fcList.length) return;
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target && e.target.closest("button")) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      lastX = startX;
+      active = true;
+      lock = null;
+      moved = false;
+    }, { passive: true });
+
+    motionEl.addEventListener("touchmove", e => {
+      if (!active || isTransitioning || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      lastX = t.clientX;
+
+      if (Math.abs(dx) > TAP_MOVE_LIMIT || Math.abs(dy) > TAP_MOVE_LIMIT) {
+        moved = true;
+      }
+
+      if (!lock) {
+        if (Math.abs(dx) < LOCK_THRESHOLD && Math.abs(dy) < LOCK_THRESHOLD) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          lock = "v";
+          active = false;
+          resetDragVisual();
+          return;
+        }
+        lock = "h";
+        motionEl.classList.add("is-dragging");
+      }
+
+      if (lock === "h") {
+        if (e.cancelable) e.preventDefault();
+        const rot = Math.max(-14, Math.min(14, dx * 0.05));
+        motionEl.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+        motionEl.classList.toggle("is-drag-left", dx <= -SWIPE_THRESHOLD);
+        motionEl.classList.toggle("is-drag-right", dx >= SWIPE_THRESHOLD);
+      }
+    }, { passive: false });
+
+    function finishTouch(isCancel) {
+      if (!active) return;
+      active = false;
+      const dx = lastX - startX;
+
+      if (lock === "h") {
+        markSuppressClick();
+        motionEl.classList.remove("is-dragging");
+        if (!isCancel && dx <= -SWIPE_THRESHOLD) {
+          transitionCard("review", { fromDrag: true });
+        } else if (!isCancel && dx >= SWIPE_THRESHOLD) {
+          transitionCard("mastered", { fromDrag: true });
+        } else {
+          resetDragVisual();
+        }
+      } else if (moved) {
+        markSuppressClick();
+      }
+      lock = null;
+    }
+
+    motionEl.addEventListener("touchend", () => finishTouch(false), { passive: true });
+    motionEl.addEventListener("touchcancel", () => finishTouch(true), { passive: true });
+  }
+
+  function undoLastCard() {
+    if (isTransitioning || !fcUndoStack.length) return;
+    cancelSpeech();
+
+    const entry = fcUndoStack.pop();
+    if (!entry) return;
+
+    if (entry.prevStatus === undefined) {
+      delete state.statuses[entry.itemId];
+    } else {
+      state.statuses[entry.itemId] = entry.prevStatus;
+    }
+    saveState();
+
+    if (entry.wasRemoved) {
+      const insertAt = Math.max(0, Math.min(entry.prevIdx, fcList.length));
+      fcList.splice(insertAt, 0, entry.item);
+      fcIdx = insertAt;
+    } else if (fcList.length > 0) {
+      fcIdx = Math.max(0, Math.min(entry.prevIdx, fcList.length - 1));
+    }
+
+    fcFlipped = false;
+    pendingEnterAnim = fcList.length > 0;
+    pendingAutoSpeak = fcList.length > 0;
+    render();
+  }
+
   function flipCurrentCard() {
     if (isTransitioning || !fcList.length) return;
     const cardEl = document.getElementById("fe-flashcard");
@@ -765,11 +975,14 @@
     cardEl.classList.toggle("is-flipped", fcFlipped);
   }
 
-  function transitionCard(action) {
+  function transitionCard(action, opts = {}) {
     // 換卡動畫進行中鎖定重複觸發，防止快速連按露出背面
     if (isTransitioning || !fcList.length) return;
     const currentItem = fcList[fcIdx];
     if (!currentItem) return;
+
+    // 切卡當下立即中斷前一個語音，防止快速滑卡／連按重疊
+    cancelSpeech();
 
     const motionEl = document.getElementById("fe-card-motion");
     const cardEl = document.getElementById("fe-flashcard");
@@ -779,16 +992,27 @@
 
     // 步驟 A：維持原卡文字與正反面狀態不變，播放滑出淡出動畫（165ms）
     if (motionEl) {
-      const exitClass = action === "review"
-        ? "is-exit-left"
-        : action === "mastered"
-          ? "is-exit-right"
-          : action === "prev"
-            ? "is-exit-prev"
-            : "is-exit-next";
-      motionEl.classList.add(exitClass);
+      if (opts.fromDrag && (action === "review" || action === "mastered")) {
+        motionEl.classList.remove("is-dragging");
+        motionEl.classList.toggle("is-drag-left", action === "review");
+        motionEl.classList.toggle("is-drag-right", action === "mastered");
+        void motionEl.offsetWidth;
+        motionEl.style.transform = action === "review"
+          ? "translateX(-115%) rotate(-12deg)"
+          : "translateX(115%) rotate(12deg)";
+        motionEl.style.opacity = "0";
+      } else {
+        const exitClass = action === "review"
+          ? "is-exit-left"
+          : action === "mastered"
+            ? "is-exit-right"
+            : action === "prev"
+              ? "is-exit-prev"
+              : "is-exit-next";
+        motionEl.classList.add(exitClass);
+      }
     }
-    if (toastEl && (action === "review" || action === "mastered")) {
+    if (toastEl && !opts.fromDrag && (action === "review" || action === "mastered")) {
       toastEl.textContent = action === "review" ? "🟠 待加強" : "✅ 已熟記";
       toastEl.className = `fe-swipe-toast ${action} show`;
     }
@@ -802,6 +1026,16 @@
         cardEl.classList.remove("is-flipped");
         void cardEl.offsetWidth;
       }
+
+      // 記錄 Undo 快照
+      fcUndoStack.push({
+        itemId: currentItem.id,
+        item: currentItem,
+        prevStatus: state.statuses[currentItem.id],
+        prevIdx: fcIdx,
+        wasRemoved: action === "mastered" && state.onlyUnmastered,
+      });
+      if (fcUndoStack.length > 30) fcUndoStack.shift();
 
       // 步驟 C：更新狀態與索引，確認回到正面後才寫入新卡內容並播放進場動畫
       if (action === "review") {
@@ -825,6 +1059,7 @@
 
       fcFlipped = false;
       pendingEnterAnim = fcList.length > 0;
+      pendingAutoSpeak = fcList.length > 0;
       render();
       isTransitioning = false;
     }, 165);
@@ -857,7 +1092,7 @@
   function init() {
     if (typeof window === "undefined" || !window.FINAL_EXAM_DATA) return;
     data = window.FINAL_EXAM_DATA;
-    rebuildFlashcards(false);
+    rebuildFlashcards(false, true);
     rebuildQuiz();
     render();
     if (!keyListenerBound) {
